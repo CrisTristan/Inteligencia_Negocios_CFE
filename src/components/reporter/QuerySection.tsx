@@ -60,10 +60,10 @@ export function QuerySection({ tables, columns, foreignKeys, query, hrefDefaults
       {/*
         La key cambia con la consulta aplicada (sin contar la página): así el
         formulario se reinicia con el estado de la URL al cambiar de tabla o
-        al aplicar, pero no al paginar.
+        al aplicar, pero no al paginar ni al cambiar la fecha de emisión.
       */}
       <QueryForm
-        key={reporterHref(query, { page: 1 })}
+        key={reporterHref(query, { page: 1, emision: null })}
         columns={columns}
         foreignKeys={foreignKeys}
         query={query}

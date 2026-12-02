@@ -3,11 +3,11 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClassName } from "@/components/ui/Button";
 import { COMPANY, DOCUMENT } from "@/config/reporter";
 import { formatDate, formatNumber } from "@/lib/format";
 import { describeFilter } from "@/lib/filters";
-import { reporterHref, type HrefDefaults } from "@/lib/url";
+import { reporterExportHref, reporterHref, type HrefDefaults } from "@/lib/url";
 import { buildFieldCatalog } from "@/lib/reportColumns";
 import type { ColumnInfo, ForeignKeyInfo, ReportColumn, ReporterQuery, RowsPage } from "@/types/reporter";
 
@@ -20,6 +20,8 @@ interface PreviewSectionProps {
   /** Llaves foráneas: los filtros pueden usar columnas de sus tablas. */
   foreignKeys: ForeignKeyInfo[];
   data: RowsPage;
+  /** Fecha de emisión de la sección 02 ("YYYY-MM-DD"). */
+  fechaEmision: string;
   query: ReporterQuery;
   /** Para que la paginación omita de la URL lo que va por defecto. */
   hrefDefaults: HrefDefaults;
@@ -29,7 +31,8 @@ interface PreviewSectionProps {
  * Sección 04 · Resultado de la consulta presentado como hoja imprimible:
  * solo los campos seleccionados (las llaves foráneas se muestran con las
  * columnas de su tabla) y los registros que cumplen los filtros.
- * Los botones Imprimir / Exportar todavía son solo visuales.
+ * "Exportar Excel" descarga todos los registros filtrados; Imprimir y
+ * Exportar PDF todavía son solo visuales.
  */
 export function PreviewSection({
   title,
@@ -37,6 +40,7 @@ export function PreviewSection({
   allColumns,
   foreignKeys,
   data,
+  fechaEmision,
   query,
   hrefDefaults,
 }: PreviewSectionProps) {
@@ -66,9 +70,17 @@ export function PreviewSection({
           <Button>
             <Printer className="size-4" aria-hidden /> Imprimir
           </Button>
-          <Button variant="soft">
-            <FileSpreadsheet className="size-4" aria-hidden /> Exportar XLSX
-          </Button>
+          {/* Descarga directa del route handler /reporter/export: todos los
+              registros filtrados, no solo la página visible. */}
+          {data.total > 0 ? (
+            <a href={reporterExportHref(query, hrefDefaults)} download className={buttonClassName("soft")}>
+              <FileSpreadsheet className="size-4" aria-hidden /> Exportar Excel
+            </a>
+          ) : (
+            <Button variant="soft" disabled title="No hay registros para exportar">
+              <FileSpreadsheet className="size-4" aria-hidden /> Exportar Excel
+            </Button>
+          )}
           <Button variant="primary">
             <FileText className="size-4" aria-hidden /> Exportar PDF
           </Button>
@@ -94,7 +106,7 @@ export function PreviewSection({
             </div>
             <div className="text-right text-xs text-slate-500">
               <p className="font-mono font-bold text-slate-900">{DOCUMENT.numero}</p>
-              <p>Emisión: {formatDate(DOCUMENT.fechaEmision)}</p>
+              <p>Emisión: {formatDate(fechaEmision)}</p>
               <p className="text-slate-400">
                 Página {data.page} de {data.totalPages}
               </p>

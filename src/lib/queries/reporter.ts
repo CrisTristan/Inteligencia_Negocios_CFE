@@ -12,11 +12,12 @@
  */
 import "server-only";
 import { query } from "@/lib/db";
-import { formatDate } from "@/lib/format";
+import { formatDate, isIsoDate } from "@/lib/format";
 import { isCompleteFilter, kindOf, opNeedsValue } from "@/lib/filters";
 import { buildFieldCatalog } from "@/lib/reportColumns";
 import {
   DEFAULT_TABLE,
+  EXPORT_MAX_ROWS,
   FECHA_CORTE,
   PAGE_SIZE,
   TABLE_CATALOG,
@@ -207,6 +208,8 @@ export function resolveQuery(
     orderBy: orden !== undefined && catalog.fields.has(orden) ? orden : columns[0].name,
     dir: first(params.dir) === "desc" ? "desc" : "asc",
     page: Number.isFinite(page) && page > 0 ? page : 1,
+    // Fecha de emisión editada en la sección 02; si falta o es inválida, hoy.
+    emision: isIsoDate(first(params.emision)) ? first(params.emision)! : null,
   };
 }
 
@@ -372,26 +375,21 @@ export function resolveTable(
 }
 
 /**
- * Sección 04 · Filas de la tabla elegida con las columnas finales del
- * reporte (las llaves foráneas ya sustituidas por las columnas de su tabla
- * mediante LEFT JOIN), filtradas, ordenadas y paginadas. Los valores se
- * devuelven como texto listo para mostrar.
- *
- * @param columns todas las columnas de la tabla (para validar los filtros).
- * @param reportColumns columnas finales (ver buildReportColumns).
+ * SQL compartido por la previsualización (getRows) y la exportación a Excel
+ * (getAllRows): SELECT de las columnas finales, JOIN, WHERE y ORDER BY.
+ * Todos los identificadores vienen de listas blancas: la tabla de
+ * TABLE_CATALOG, las columnas y llaves de information_schema. Los valores
+ * de filtro viajan como parámetros.
  */
-export async function getRows(
+function buildRowsSql(
   q: ReporterQuery,
   columns: ColumnInfo[],
   reportColumns: ReportColumn[],
   foreignKeys: ForeignKeyInfo[],
-): Promise<RowsPage> {
+) {
   const catalog = buildFieldCatalog(columns, foreignKeys);
   const where = buildWhere(q.filters, catalog);
 
-  // Todos los identificadores vienen de listas blancas: la tabla de
-  // TABLE_CATALOG, las columnas y llaves de information_schema. Los valores
-  // de filtro, LIMIT y OFFSET viajan como parámetros.
   // Son LEFT JOIN por llave primaria: nunca duplican ni quitan filas.
   const joinsFor = (fkColumns: Set<string>) =>
     foreignKeys
@@ -412,19 +410,14 @@ export async function getRows(
 
   // Total de registros que cumplen los filtros, para calcular las páginas.
   // Solo lleva los JOIN que piden los filtros.
-  const [{ total }] = await query<{ total: number }>(
-    `SELECT COUNT(*)::int AS total FROM "${q.table}" AS t ${joinsFor(filterFks)} ${where.sql}`,
-    where.params,
-  );
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(q.page, totalPages); // evita páginas fuera de rango
+  const countSql = `SELECT COUNT(*)::int AS total FROM "${q.table}" AS t ${joinsFor(filterFks)} ${where.sql}`;
 
   const select = reportColumns
     .map((c) => (c.source === "fk" ? `${fkAlias(c.fk!)}."${c.refColumn}" AS "${c.key}"` : `t."${c.key}"`))
     .join(", ");
 
   // Orden:
-  //  - campo foráneo (id_equipo.num_economico) -> su columna en la tabla unida;
+  //  - campo foráneo (id_equipo.clave_equipo) -> su columna en la tabla unida;
   //  - llave foránea mostrada -> su primera columna visible (alfabético por
   //    nombre_marca, no por el número de id_marca);
   //  - columna propia -> t."columna".
@@ -440,17 +433,42 @@ export async function getRows(
     ...filterFks,
     ...(orderField.fk ? [orderField.fk] : []),
   ]);
-  const joins = joinsFor(usedFks);
-
-  const n = where.params.length;
-  const raw = await query<Record<string, unknown>>(
-    `SELECT ${select}
+  const selectSql = `SELECT ${select}
        FROM "${q.table}" AS t
-       ${joins}
+       ${joinsFor(usedFks)}
        ${where.sql}
-      ORDER BY ${orderExpr} ${q.dir === "desc" ? "DESC" : "ASC"} NULLS LAST, t."${columns[0].name}"
+      ORDER BY ${orderExpr} ${q.dir === "desc" ? "DESC" : "ASC"} NULLS LAST, t."${columns[0].name}"`;
+
+  return { countSql, selectSql, params: where.params };
+}
+
+/**
+ * Sección 04 · Filas de la tabla elegida con las columnas finales del
+ * reporte (las llaves foráneas ya sustituidas por las columnas de su tabla
+ * mediante LEFT JOIN), filtradas, ordenadas y paginadas. Los valores se
+ * devuelven como texto listo para mostrar.
+ *
+ * @param columns todas las columnas de la tabla (para validar los filtros).
+ * @param reportColumns columnas finales (ver buildReportColumns).
+ */
+export async function getRows(
+  q: ReporterQuery,
+  columns: ColumnInfo[],
+  reportColumns: ReportColumn[],
+  foreignKeys: ForeignKeyInfo[],
+): Promise<RowsPage> {
+  const { countSql, selectSql, params } = buildRowsSql(q, columns, reportColumns, foreignKeys);
+
+  const [{ total }] = await query<{ total: number }>(countSql, params);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(q.page, totalPages); // evita páginas fuera de rango
+
+  // LIMIT y OFFSET también viajan como parámetros.
+  const n = params.length;
+  const raw = await query<Record<string, unknown>>(
+    `${selectSql}
       LIMIT $${n + 1} OFFSET $${n + 2}`,
-    [...where.params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+    [...params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
   );
 
   const rows: Row[] = raw.map((record) =>
@@ -458,6 +476,26 @@ export async function getRows(
   );
 
   return { rows, total, page, pageSize: PAGE_SIZE, totalPages };
+}
+
+/**
+ * Exportación a Excel · TODOS los registros que cumplen los filtros (sin
+ * paginar, hasta EXPORT_MAX_ROWS), con las mismas columnas y el mismo orden
+ * que la sección 04. Los valores se devuelven crudos (enteros como número,
+ * fechas como "YYYY-MM-DD", NULL como null) para que la hoja use tipos reales.
+ */
+export async function getAllRows(
+  q: ReporterQuery,
+  columns: ColumnInfo[],
+  reportColumns: ReportColumn[],
+  foreignKeys: ForeignKeyInfo[],
+): Promise<Record<string, unknown>[]> {
+  const { selectSql, params } = buildRowsSql(q, columns, reportColumns, foreignKeys);
+  return query<Record<string, unknown>>(
+    `${selectSql}
+      LIMIT $${params.length + 1}`,
+    [...params, EXPORT_MAX_ROWS],
+  );
 }
 
 /**

@@ -14,6 +14,9 @@ export const FECHA_CORTE = "2026-11-20";
 /** Registros por página en la previsualización (sección 04). */
 export const PAGE_SIZE = 12;
 
+/** Tope de registros al exportar el reporte a Excel (protege la memoria del servidor). */
+export const EXPORT_MAX_ROWS = 50_000;
+
 /** Tabla que se muestra cuando la URL no indica una (o indica una inválida). */
 export const DEFAULT_TABLE: TableName = "equipo";
 
@@ -34,7 +37,7 @@ export const TABLE_CATALOG: Record<
     displayColumns: string[];
   }
 > = {
-  equipo: { label: "Equipos", description: "Inventario de activos", displayColumns: ["num_economico"] },
+  equipo: { label: "Equipos", description: "Inventario de activos", displayColumns: ["clave_equipo"] },
   mantenimiento: {
     label: "Mantenimientos",
     description: "Historial de intervenciones",
@@ -70,10 +73,13 @@ export const COMPANY = {
   zona: "Cancún · Riviera Maya",
 };
 
-/** Sección 02 · Documento, fecha y asunto (el asunto depende de la tabla). */
+/**
+ * Sección 02 · Documento, fecha y asunto (el asunto depende de la tabla).
+ * La fecha de emisión no vive aquí: por defecto es la fecha actual y se
+ * puede editar en la vista (?emision=).
+ */
 export const DOCUMENT = {
   numero: "RPT-CYC-2026-0001",
-  fechaEmision: FECHA_CORTE,
   asuntoPrefijo: "Concentrado de",
   periodo: "noviembre 2026",
 };

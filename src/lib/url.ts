@@ -26,7 +26,7 @@ export interface HrefDefaults {
  * Construye la URL de /reporter a partir de la consulta actual y algunos
  * cambios. Todo el estado de la vista vive en la URL, así que cambiar de
  * tabla o de página es solo un <Link>:
- *   ?tabla=&campos=…&rel=llave.columna…&fc=&fo=&fv=&fv2=…&orden=&dir=&page=
+ *   ?tabla=&campos=…&rel=llave.columna…&fc=&fo=&fv=&fv2=…&orden=&dir=&emision=&page=
  *
  * @example reporterHref(q, { page: 2 }) -> "/reporter?tabla=equipo&orden=id_equipo&dir=asc&page=2"
  */
@@ -36,6 +36,22 @@ export function reporterHref(
   defaults: HrefDefaults = {},
 ): string {
   const next = { ...q, ...changes };
+  const params = reporterParams(next, defaults);
+  params.set("page", String(next.page));
+  return `/reporter?${params.toString()}`;
+}
+
+/**
+ * URL de descarga del reporte en Excel (route handler /reporter/export):
+ * mismos campos, columnas foráneas, filtros y orden que la vista, sin página
+ * porque se exportan todos los registros.
+ */
+export function reporterExportHref(q: ReporterQuery, defaults: HrefDefaults = {}): string {
+  return `/reporter/export?${reporterParams(q, defaults).toString()}`;
+}
+
+/** Parámetros de la consulta (todo menos la página), omitiendo los valores por defecto. */
+function reporterParams(next: ReporterQuery, defaults: HrefDefaults): URLSearchParams {
   const params = new URLSearchParams({ tabla: next.table });
 
   if (defaults.totalColumns === undefined || next.fields.length < defaults.totalColumns) {
@@ -57,6 +73,7 @@ export function reporterHref(
 
   params.set("orden", next.orderBy);
   params.set("dir", next.dir);
-  params.set("page", String(next.page));
-  return `/reporter?${params.toString()}`;
+  // Fecha de emisión: solo si se editó (sin ella se usa la fecha actual).
+  if (next.emision) params.set("emision", next.emision);
+  return params;
 }

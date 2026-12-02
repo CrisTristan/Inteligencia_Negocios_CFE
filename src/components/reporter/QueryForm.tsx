@@ -216,6 +216,7 @@ export function QueryForm({
     <form method="get" action="/reporter" onSubmit={handleSubmit} className="p-5">
       {/* La tabla viaja oculta para conservarla al enviar el formulario. */}
       <input type="hidden" name="tabla" value={query.table} />
+      {query.emision && <input type="hidden" name="emision" value={query.emision} />}
       {/* Columnas foráneas elegidas (rel=llave.columna). */}
       {Object.entries(relations).flatMap(([fk, cols]) =>
         cols.map((col) => <input key={`${fk}.${col}`} type="hidden" name="rel" value={`${fk}.${col}`} />),

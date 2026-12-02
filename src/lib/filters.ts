@@ -89,7 +89,7 @@ export function isCompleteFilter(filter: ReporterFilter, columnType: string): bo
 
 /**
  * Texto legible de un filtro: "fecha_instalacion entre 01/01/2025 y 20/11/2026".
- * @param fieldLabel nombre a mostrar del campo ("equipo.num_economico" para
+ * @param fieldLabel nombre a mostrar del campo ("equipo.clave_equipo" para
  *   un campo foráneo); por defecto, el valor del campo.
  */
 export function describeFilter(filter: ReporterFilter, columnType: string, fieldLabel = filter.field): string {

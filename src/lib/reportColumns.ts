@@ -20,7 +20,7 @@ import type {
  * Campos por los que se puede filtrar y ordenar: las columnas propias de la
  * tabla y, por cada llave foránea, las columnas de su tabla referenciada
  * (sin su llave primaria, que duplica la columna propia). Los campos
- * foráneos se identifican como "<llave>.<columna>": id_equipo.num_economico.
+ * foráneos se identifican como "<llave>.<columna>": id_equipo.clave_equipo.
  *
  * Los grupos alimentan los <optgroup> de los menús "Campo"; el mapa sirve
  * para validar (servidor) y para conocer tipo y etiqueta de cada campo.

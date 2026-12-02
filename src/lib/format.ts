@@ -9,6 +9,27 @@ export function formatDate(iso: string): string {
   return y && m && d ? `${d}/${m}/${y}` : iso;
 }
 
+/** Zona horaria del departamento (Cancún · Riviera Maya). */
+const TIME_ZONE = "America/Cancun";
+
+/** Fecha actual en Cancún como "YYYY-MM-DD" (no depende de la zona del servidor). */
+export function todayISO(): string {
+  // en-CA formatea como YYYY-MM-DD.
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date());
+}
+
+/**
+ * Indica si un texto es una fecha ISO "YYYY-MM-DD" real (2026-02-30 no lo es)
+ * con un año razonable. Descarta los valores intermedios de un <input
+ * type="date"> mientras se escribe el año (0002, 0020, 0202...).
+ */
+export function isIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return y >= 1900 && y <= 2999 && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
 /** Meses abreviados en español. */
 export const MONTHS_SHORT = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 

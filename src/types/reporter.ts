@@ -115,12 +115,12 @@ export interface ReportColumn {
 
 /**
  * Campo por el que se puede filtrar u ordenar: una columna propia ("modelo")
- * o una columna de una tabla foránea ("id_equipo.num_economico").
+ * o una columna de una tabla foránea ("id_equipo.clave_equipo").
  */
 export interface FieldRef {
   /** Valor que viaja en la URL (fc=, orden=). */
   value: string;
-  /** Texto legible para resúmenes: "modelo" o "equipo.num_economico". */
+  /** Texto legible para resúmenes: "modelo" o "equipo.clave_equipo". */
   label: string;
   type: string;
   /** Solo en campos foráneos: la llave y la columna de la tabla referenciada. */
@@ -152,4 +152,6 @@ export interface ReporterQuery {
   orderBy: string;
   dir: SortDir;
   page: number;
+  /** Fecha de emisión elegida ("YYYY-MM-DD"); null = la fecha actual. */
+  emision: string | null;
 }

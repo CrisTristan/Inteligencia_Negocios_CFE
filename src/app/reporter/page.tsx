@@ -12,6 +12,7 @@ import { TABLE_CATALOG } from "@/config/reporter";
 import { RememberView } from "@/components/layout/RememberView";
 import { buildReportColumns, defaultRelations } from "@/lib/reportColumns";
 import { reporterHref } from "@/lib/url";
+import { todayISO } from "@/lib/format";
 import {
   getColumns,
   getForeignKeys,
@@ -77,13 +78,24 @@ async function ReporterContent({
   const { label } = TABLE_CATALOG[table];
   const hrefDefaults = { totalColumns: columns.length, relations: defaultRelations(foreignKeys) };
 
+  // Fecha de emisión: la editada en la sección 02 o, por defecto, la de hoy.
+  const today = todayISO();
+  const fechaEmision = query.emision ?? today;
+
   return (
     <>
-      {/* La barra de navegación vuelve a esta consulta al regresar al reporteador. */}
-      <RememberView base="/reporter" href={reporterHref(query, {}, hrefDefaults)} />
+      {/* La barra de navegación vuelve a esta consulta al regresar al
+          reporteador (sin la fecha editada: al volver se emite con la de hoy). */}
+      <RememberView base="/reporter" href={reporterHref(query, { emision: null }, hrefDefaults)} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <CompanySection />
-        <DocumentSection tableLabel={label} />
+        <DocumentSection
+          tableLabel={label}
+          fechaEmision={fechaEmision}
+          today={today}
+          query={query}
+          hrefDefaults={hrefDefaults}
+        />
       </div>
       <QuerySection
         tables={tables}
@@ -98,6 +110,7 @@ async function ReporterContent({
         allColumns={columns}
         foreignKeys={foreignKeys}
         data={data}
+        fechaEmision={fechaEmision}
         query={query}
         hrefDefaults={hrefDefaults}
       />

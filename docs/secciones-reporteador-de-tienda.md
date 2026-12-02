@@ -91,7 +91,7 @@ Muestra el resultado de la consulta como una hoja lista para imprimir o exportar
 
 ### Herramientas de previsualización
 - Estado **Vista actualizada**, con el detalle *24 registros encontrados · 6 columnas*.
-- Acciones de salida: **Imprimir**, **Exportar XLSX** y **Exportar PDF** (acción principal).
+- Acciones de salida: **Imprimir**, **Exportar Excel** y **Exportar PDF** (acción principal).
 
 ### Hoja del reporte (lienzo de impresión)
 - **Encabezado impreso:** nombre de la empresa, departamento y sucursal, y el título *Concentrado de ventas y utilidad por cliente*. A la derecha aparece el folio con el número de documento, la fecha de emisión y *Página 1 de 2*. Estos datos vienen de las secciones 01 y 02.
@@ -143,4 +143,4 @@ Cierre del documento con observaciones, destinatarios y trazabilidad.
 3. Pulsar **Generar reporte** y revisar la previsualización (04).
 4. Verificar los totales (05).
 5. Obtener el sello y la firma de validación (06).
-6. Agregar notas y destinatarios (07), y luego imprimir o exportar a XLSX o PDF.
+6. Agregar notas y destinatarios (07), y luego imprimir o exportar a Excel o PDF.
