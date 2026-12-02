@@ -7,10 +7,13 @@ import { ChartFilters } from "@/components/dashboard/ChartFilters";
 import { HorizontalChart } from "@/components/charts/HorizontalChart";
 import { ColumnChart } from "@/components/charts/ColumnChart";
 import { LineChart } from "@/components/charts/LineChart";
+import { ParetoChart } from "@/components/charts/ParetoChart";
 import { APP, FECHA_CORTE } from "@/config/reporter";
-import { CHARTS_PAGE, ESTADOS, NEUTRAL, SERIES, YEAR_COLORS } from "@/config/charts";
+import { CHARTS_PAGE, ESTADOS, PARETO_UMBRAL, SERIES, YEAR_COLORS } from "@/config/charts";
 import { formatDateMedium, formatNumber, monthLabel, MONTHS_SHORT } from "@/lib/format";
 import { getChartFilterOptions, getDashboard, resolveChartFilters } from "@/lib/queries/charts";
+import { RememberView } from "@/components/layout/RememberView";
+import { chartsHref } from "@/lib/url";
 
 export const metadata: Metadata = {
   title: "SIGIAM-CC · Gráficas",
@@ -43,6 +46,7 @@ async function ChartsContent({ searchParams }: { searchParams: PageProps<"/chart
   const filters = resolveChartFilters(params, options);
   const d = await getDashboard(filters, options);
   const k = d.kpis;
+  const p = d.pareto;
 
   const pct = (part: number, total: number) => (total > 0 ? Math.round((100 * part) / total) : 0);
   const years = d.cumplimientoMensual.map((s) => s.anio);
@@ -68,6 +72,8 @@ async function ChartsContent({ searchParams }: { searchParams: PageProps<"/chart
 
   return (
     <ChartFilters heading={heading} options={options} filters={filters}>
+      {/* La barra de navegación vuelve a estos filtros al regresar a Gráficas. */}
+      <RememberView base="/charts" href={chartsHref(filters)} />
       {/* ---------- Indicadores ---------- */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard
@@ -202,52 +208,87 @@ async function ChartsContent({ searchParams }: { searchParams: PageProps<"/chart
         </ChartCard>
       </div>
 
-      {/* ---------- Subestaciones y Pareto de fallas ---------- */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <ChartCard
-          title="Equipos por subestación"
-          meta={`${d.porSubestacion.length} ${d.porSubestacion.length === 1 ? "ubicación" : "ubicaciones"}`}
-          table={{
-            headers: ["Subestación", "Equipos"],
-            rows: d.porSubestacion.map((r) => [r.label, r.value]),
-          }}
-        >
-          <HorizontalChart
-            labels={d.porSubestacion.map((r) => r.label)}
-            values={d.porSubestacion.map((r) => r.value)}
-            color={SERIES.blue}
-            valueLabel="Equipos"
-            ariaLabel="Número de equipos por subestación"
-          />
-        </ChartCard>
-
-        <ChartCard
-          title="Pareto de fallas (correctivos por equipo)"
-          meta={`top ${d.pareto.rows.length}`}
-          footer={
-            d.pareto.totalCorrectivos > 0 && (
-              <p>
-                <strong className="font-semibold text-slate-900">{d.pareto.vitales}</strong> de{" "}
-                {d.pareto.equiposConFalla} equipos con fallas concentran el 80 % de los{" "}
-                {d.pareto.totalCorrectivos} correctivos (barras azules): ahí conviene priorizar el mantenimiento.
-              </p>
-            )
-          }
-          table={{
-            headers: ["Equipo", "Correctivos", "Dentro del 80 %"],
-            rows: d.pareto.rows.map((r) => [r.label, r.value, r.vital ? "Sí" : "No"]),
-          }}
-        >
-          <HorizontalChart
-            labels={d.pareto.rows.map((r) => r.label)}
-            values={d.pareto.rows.map((r) => r.value)}
-            color={d.pareto.rows.map((r) => (r.vital ? SERIES.blue : NEUTRAL))}
-            valueLabel="Correctivos"
-            ariaLabel="Equipos con más mantenimientos correctivos; en azul los que concentran el 80 %"
-          />
-        </ChartCard>
-      </div>
+      {/* ---------- Diagrama de Pareto: causas de falla ---------- */}
+      <ChartCard
+        title="Diagrama de Pareto · causas de falla"
+        meta={`mantenimientos correctivos por causa · regla ${PARETO_UMBRAL}/${100 - PARETO_UMBRAL}`}
+        footer={
+          p.totalFallas > 0 && (
+            <p className="max-w-4xl leading-relaxed">
+              <strong className="font-semibold text-slate-900">Cómo se lee:</strong> cada barra es una causa de
+              falla, ordenada de mayor a menor (eje izquierdo); la línea naranja suma su porcentaje acumulado
+              (eje derecho). Las{" "}
+              <strong className="font-semibold text-slate-900">
+                {p.vitales} {p.vitales === 1 ? "causa" : "causas"}
+              </strong>{" "}
+              a la izquierda del corte explican el{" "}
+              <strong className="font-semibold text-slate-900">{p.pctVitales} %</strong> de los {p.totalFallas}{" "}
+              correctivos: atacarlas primero da el mayor beneficio con el menor esfuerzo.
+            </p>
+          )
+        }
+        table={{
+          headers: ["Causa", "Fallas", "% del total", "% acumulado", "Grupo"],
+          rows: p.rows.map((r) => [
+            r.label,
+            r.value,
+            `${r.pct} %`,
+            `${r.acumulado} %`,
+            r.vital ? "Pocos vitales" : "Muchos triviales",
+          ]),
+        }}
+      >
+        {p.totalFallas > 0 && (
+          <dl className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <ParetoStat label="Fallas analizadas" value={formatNumber(p.totalFallas)} detail="mantenimientos correctivos" />
+            <ParetoStat
+              label="Causas distintas"
+              value={String(p.rows.length)}
+              detail="registradas en observaciones"
+            />
+            <ParetoStat
+              label="Pocos vitales"
+              value={`${p.pctVitales} %`}
+              detail={`de las fallas en ${p.vitales} de ${p.rows.length} causas`}
+              accent
+            />
+            <ParetoStat
+              label="Causa principal"
+              value={`${p.rows[0].pct} %`}
+              detail={`${p.rows[0].label} · ${p.rows[0].value} fallas`}
+            />
+          </dl>
+        )}
+        <ParetoChart rows={p.rows} total={p.totalFallas} vitales={p.vitales} />
+      </ChartCard>
     </ChartFilters>
+  );
+}
+
+/** Indicador compacto sobre el Pareto (lectura rápida para la exposición). */
+function ParetoStat({
+  label,
+  value,
+  detail,
+  accent = false,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  accent?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-lg border px-4 py-3 ${
+        accent ? "border-primary/30 bg-primary-50" : "border-line bg-slate-50"
+      }`}
+    >
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
+      <dd className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{value}</dd>
+      <dd className="mt-0.5 truncate text-xs text-slate-500" title={detail}>
+        {detail}
+      </dd>
+    </div>
   );
 }
 
@@ -270,6 +311,7 @@ function ChartsSkeleton() {
         <div className="h-80 rounded-xl bg-surface" />
         <div className="h-80 rounded-xl bg-surface" />
       </div>
+      <div className="h-140 rounded-xl bg-surface" />
     </div>
   );
 }

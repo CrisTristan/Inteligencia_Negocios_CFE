@@ -26,10 +26,11 @@ import {
   operatorsFor,
 } from "@/lib/filters";
 import { reporterHref, type HrefDefaults } from "@/lib/url";
-import { buildReportColumns } from "@/lib/reportColumns";
+import { buildFieldCatalog, buildReportColumns } from "@/lib/reportColumns";
 import { FK_PANEL_ID, ForeignKeyPanel } from "@/components/reporter/ForeignKeyPanel";
 import type {
   ColumnInfo,
+  FieldGroup,
   FilterOp,
   ForeignKeyInfo,
   ReporterFilter,
@@ -97,7 +98,10 @@ export function QueryForm({
   const openFkInfo = openFk ? fkByColumn.get(openFk) : undefined;
   const reportColumnCount = buildReportColumns(fields, relations, columns, foreignKeys).length;
 
-  const typeOf = (field: string) => columns.find((c) => c.name === field)?.type ?? "texto";
+  // Campos para filtrar y ordenar: propios + columnas de cada tabla foránea.
+  const catalog = buildFieldCatalog(columns, foreignKeys, tableLabel);
+  const typeOf = (field: string) => catalog.fields.get(field)?.type ?? "texto";
+  const labelOf = (field: string) => catalog.fields.get(field)?.label ?? field;
   const isComplete = (f: ReporterFilter) => isCompleteFilter(f, typeOf(f.field));
 
   const completeFilters: ReporterFilter[] = filters
@@ -341,7 +345,8 @@ export function QueryForm({
                       key={filter.id}
                       index={index}
                       filter={filter}
-                      columns={columns}
+                      groups={catalog.groups}
+                      type={typeOf(filter.field)}
                       complete={isComplete(filter)}
                       onChange={(changes) => updateFilter(filter.id, changes)}
                       onRemove={() => removeFilter(filter.id)}
@@ -377,11 +382,7 @@ export function QueryForm({
                       onChange={(e) => setOrderBy(e.target.value)}
                       className="h-9 w-full appearance-none rounded-md border border-slate-300 bg-surface px-3 text-sm text-slate-800"
                     >
-                      {columns.map((c) => (
-                        <option key={c.name} value={c.name}>
-                          {c.name}
-                        </option>
-                      ))}
+                      <FieldOptions groups={catalog.groups} />
                     </select>
                     <ChevronDown className="pointer-events-none absolute top-2.5 right-3 size-4 text-slate-500" aria-hidden />
                   </div>
@@ -424,7 +425,7 @@ export function QueryForm({
           <span>
             {tableLabel} · {fields.length} {fields.length === 1 ? "campo" : "campos"} ({reportColumnCount}{" "}
             {reportColumnCount === 1 ? "columna" : "columnas"}) · {completeFilters.length}{" "}
-            {completeFilters.length === 1 ? "filtro" : "filtros"} · {orderBy} {query.dir === "asc" ? "A-Z" : "Z-A"}
+            {completeFilters.length === 1 ? "filtro" : "filtros"} · {labelOf(orderBy)} {query.dir === "asc" ? "A-Z" : "Z-A"}
           </span>
         </p>
         {/* Conserva la dirección actual y aplica campos, filtros y orden. */}
@@ -451,23 +452,42 @@ export function QueryForm({
 const CONTROL =
   "h-9 w-full min-w-0 rounded-md border bg-surface px-2.5 text-xs text-slate-800 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
+/**
+ * Opciones de un menú "Campo": un <optgroup> por tabla. El título es la
+ * tabla (la principal o la foránea con su llave) y debajo van sus columnas.
+ */
+function FieldOptions({ groups }: { groups: FieldGroup[] }) {
+  return groups.map((group) => (
+    <optgroup key={group.label} label={group.label}>
+      {group.options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </optgroup>
+  ));
+}
+
 /** Una fila de filtro: campo, condición, valor(es) y botón para quitarla. */
 function FilterRowEditor({
   index,
   filter,
-  columns,
+  groups,
+  type,
   complete,
   onChange,
   onRemove,
 }: {
   index: number;
   filter: FilterRow;
-  columns: ColumnInfo[];
+  /** Campos agrupados por tabla (propia y foráneas). */
+  groups: FieldGroup[];
+  /** Tipo del campo elegido. */
+  type: string;
   complete: boolean;
   onChange: (changes: Partial<ReporterFilter>) => void;
   onRemove: () => void;
 }) {
-  const type = columns.find((c) => c.name === filter.field)?.type ?? "texto";
   const needsValue = opNeedsValue(filter.op);
   const needsTwo = opNeedsTwoValues(filter.op);
   const inputType = inputTypeFor(type);
@@ -485,11 +505,7 @@ function FilterRowEditor({
           onChange={(e) => onChange({ field: e.target.value })}
           className={`${CONTROL} appearance-none border-slate-300 pr-7`}
         >
-          {columns.map((c) => (
-            <option key={c.name} value={c.name}>
-              {c.name}
-            </option>
-          ))}
+          <FieldOptions groups={groups} />
         </select>
         <ChevronDown className="pointer-events-none absolute top-2.5 right-2 size-3.5 text-slate-500" aria-hidden />
       </div>

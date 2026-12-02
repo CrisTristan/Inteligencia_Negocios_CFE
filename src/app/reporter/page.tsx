@@ -9,7 +9,9 @@ import { TotalsSection } from "@/components/reporter/TotalsSection";
 import { ValidationSection } from "@/components/reporter/ValidationSection";
 import { NotesSection } from "@/components/reporter/NotesSection";
 import { TABLE_CATALOG } from "@/config/reporter";
+import { RememberView } from "@/components/layout/RememberView";
 import { buildReportColumns, defaultRelations } from "@/lib/reportColumns";
+import { reporterHref } from "@/lib/url";
 import {
   getColumns,
   getForeignKeys,
@@ -77,6 +79,8 @@ async function ReporterContent({
 
   return (
     <>
+      {/* La barra de navegación vuelve a esta consulta al regresar al reporteador. */}
+      <RememberView base="/reporter" href={reporterHref(query, {}, hrefDefaults)} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <CompanySection />
         <DocumentSection tableLabel={label} />
@@ -92,6 +96,7 @@ async function ReporterContent({
         title={`Reporte de ${label.toLowerCase()}`}
         columns={reportColumns}
         allColumns={columns}
+        foreignKeys={foreignKeys}
         data={data}
         query={query}
         hrefDefaults={hrefDefaults}

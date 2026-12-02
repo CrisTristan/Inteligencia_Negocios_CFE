@@ -87,16 +87,20 @@ export function isCompleteFilter(filter: ReporterFilter, columnType: string): bo
   return !opNeedsTwoValues(filter.op) || isValidValue(columnType, filter.value2);
 }
 
-/** Texto legible de un filtro: "fecha_instalacion entre 01/01/2025 y 20/11/2026". */
-export function describeFilter(filter: ReporterFilter, columnType: string): string {
+/**
+ * Texto legible de un filtro: "fecha_instalacion entre 01/01/2025 y 20/11/2026".
+ * @param fieldLabel nombre a mostrar del campo ("equipo.num_economico" para
+ *   un campo foráneo); por defecto, el valor del campo.
+ */
+export function describeFilter(filter: ReporterFilter, columnType: string, fieldLabel = filter.field): string {
   const option = operatorsFor(columnType).find((o) => o.op === filter.op);
   // Sin el símbolo entre paréntesis para que la frase quede limpia.
   const label = (option?.label ?? filter.op).replace(/\s*\(.*\)$/, "");
   const show = (v: string) => (kindOf(columnType) === "date" ? formatDate(v) : kindOf(columnType) === "text" ? `"${v}"` : v);
 
-  if (!opNeedsValue(filter.op)) return `${filter.field} ${label}`;
+  if (!opNeedsValue(filter.op)) return `${fieldLabel} ${label}`;
   if (opNeedsTwoValues(filter.op)) {
-    return `${filter.field} ${label} ${show(filter.value)} y ${show(filter.value2)}`;
+    return `${fieldLabel} ${label} ${show(filter.value)} y ${show(filter.value2)}`;
   }
-  return `${filter.field} ${label} ${show(filter.value)}`;
+  return `${fieldLabel} ${label} ${show(filter.value)}`;
 }

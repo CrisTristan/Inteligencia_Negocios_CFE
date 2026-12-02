@@ -15,7 +15,7 @@
 import "server-only";
 import { query } from "@/lib/db";
 import { FECHA_CORTE } from "@/config/reporter";
-import { ESTADOS } from "@/config/charts";
+import { ESTADOS, PARETO_UMBRAL } from "@/config/charts";
 import type {
   ChartFilterOptions,
   ChartFilters,
@@ -79,7 +79,7 @@ export function resolveChartFilters(
   };
 }
 
-/** Calcula KPIs y series de las 5 gráficas con los filtros aplicados. */
+/** Calcula KPIs y series de las gráficas con los filtros aplicados. */
 export async function getDashboard(
   filters: ChartFilters,
   options: ChartFilterOptions,
@@ -92,7 +92,7 @@ export async function getDashboard(
   const firstYear = years[0] ?? Number(FECHA_CORTE.slice(0, 4));
   const lastYear = years[years.length - 1] ?? firstYear;
 
-  const [equipos, porTipo, porEstadoRaw, porMarca, mant, porMes, cumplimiento, porSubestacion, correctivos] =
+  const [equipos, porTipo, porEstadoRaw, porMarca, mant, porMes, cumplimiento, causas] =
     await Promise.all([
       query<{
         equipos: number;
@@ -180,25 +180,15 @@ export async function getDashboard(
           GROUP BY 1, 2`,
         mParams,
       ),
-      query<LabeledValue>(
-        `WITH ${EQ_CTE}
-         SELECT u.subestacion AS label, COUNT(*)::int AS value
-           FROM eq
-           JOIN equipo e ON e.id_equipo = eq.id_equipo
-           JOIN ubicacion u ON u.id_ubicacion = e.id_ubicacion
-          GROUP BY u.subestacion
-          ORDER BY value DESC, label`,
-        eqParams,
-      ),
-      // Todos los equipos con correctivos (el 80 % se calcula sobre el total).
-      // No usa la fecha de corte, así que solo lleva $1–$3.
+      // Causas de falla: la observación de cada correctivo (realizado o
+      // pendiente). No usa la fecha de corte, así que solo lleva $1–$3.
       query<LabeledValue>(
         `WITH ${M_CTE}
-         SELECT e.num_economico AS label, COUNT(*)::int AS value
+         SELECT COALESCE(NULLIF(TRIM(m.observaciones), ''), 'Sin causa registrada') AS label,
+                COUNT(*)::int AS value
            FROM m
-           JOIN equipo e ON e.id_equipo = m.id_equipo
           WHERE m.tipo_mantenimiento = 'Correctivo'
-          GROUP BY e.num_economico
+          GROUP BY 1
           ORDER BY value DESC, label`,
         [filters.zona, filters.tipo, filters.anio],
       ),
@@ -241,31 +231,36 @@ export async function getDashboard(
     porMarca,
     porMes,
     cumplimientoMensual,
-    porSubestacion,
-    pareto: buildPareto(correctivos),
+    pareto: buildPareto(causas),
   };
 }
 
-/** Equipos que se muestran en el Pareto. */
-const PARETO_TOP = 15;
-
 /**
- * Regla 80/20: recorre los equipos de mayor a menor número de correctivos y
- * marca como "vitales" los necesarios para llegar al 80 % del total.
+ * Regla 80/20: recorre las causas de mayor a menor y marca como "pocos
+ * vitales" las que empiezan antes de llegar al 80 % acumulado (así la última
+ * vital es la que cruza el umbral).
  */
-function buildPareto(all: LabeledValue[]): ParetoData {
-  const total = all.reduce((sum, r) => sum + r.value, 0);
-  let acumulado = 0;
-  let vitales = 0;
-  for (const r of all) {
-    if (acumulado >= 0.8 * total) break;
-    acumulado += r.value;
-    vitales++;
-  }
+function buildPareto(causas: LabeledValue[]): ParetoData {
+  const total = causas.reduce((sum, r) => sum + r.value, 0);
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  let suma = 0;
+
+  const rows = causas.map((r) => {
+    const antes = total > 0 ? (100 * suma) / total : 100;
+    suma += r.value;
+    return {
+      ...r,
+      pct: total > 0 ? round1((100 * r.value) / total) : 0,
+      acumulado: total > 0 ? round1((100 * suma) / total) : 0,
+      vital: antes < PARETO_UMBRAL,
+    };
+  });
+
+  const vitales = rows.filter((r) => r.vital).length;
   return {
-    rows: all.slice(0, PARETO_TOP).map((r, i) => ({ ...r, vital: i < vitales })),
-    totalCorrectivos: total,
-    equiposConFalla: all.length,
+    rows,
+    totalFallas: total,
     vitales,
+    pctVitales: vitales > 0 ? rows[vitales - 1].acumulado : 0,
   };
 }

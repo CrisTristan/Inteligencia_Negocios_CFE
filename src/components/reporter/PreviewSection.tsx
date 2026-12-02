@@ -8,7 +8,8 @@ import { COMPANY, DOCUMENT } from "@/config/reporter";
 import { formatDate, formatNumber } from "@/lib/format";
 import { describeFilter } from "@/lib/filters";
 import { reporterHref, type HrefDefaults } from "@/lib/url";
-import type { ColumnInfo, ReportColumn, ReporterQuery, RowsPage } from "@/types/reporter";
+import { buildFieldCatalog } from "@/lib/reportColumns";
+import type { ColumnInfo, ForeignKeyInfo, ReportColumn, ReporterQuery, RowsPage } from "@/types/reporter";
 
 interface PreviewSectionProps {
   title: string;
@@ -16,6 +17,8 @@ interface PreviewSectionProps {
   columns: ReportColumn[];
   /** Todas las columnas de la tabla (tipos para describir los filtros). */
   allColumns: ColumnInfo[];
+  /** Llaves foráneas: los filtros pueden usar columnas de sus tablas. */
+  foreignKeys: ForeignKeyInfo[];
   data: RowsPage;
   query: ReporterQuery;
   /** Para que la paginación omita de la URL lo que va por defecto. */
@@ -28,11 +31,24 @@ interface PreviewSectionProps {
  * columnas de su tabla) y los registros que cumplen los filtros.
  * Los botones Imprimir / Exportar todavía son solo visuales.
  */
-export function PreviewSection({ title, columns, allColumns, data, query, hrefDefaults }: PreviewSectionProps) {
+export function PreviewSection({
+  title,
+  columns,
+  allColumns,
+  foreignKeys,
+  data,
+  query,
+  hrefDefaults,
+}: PreviewSectionProps) {
   const from = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
   const to = Math.min(data.page * data.pageSize, data.total);
-  const typeOf = (field: string) => allColumns.find((c) => c.name === field)?.type ?? "texto";
-  const filterText = query.filters.map((f) => describeFilter(f, typeOf(f.field))).join(" · ");
+  const catalog = buildFieldCatalog(allColumns, foreignKeys);
+  const filterText = query.filters
+    .map((f) => {
+      const field = catalog.fields.get(f.field);
+      return describeFilter(f, field?.type ?? "texto", field?.label);
+    })
+    .join(" · ");
 
   return (
     <SectionCard

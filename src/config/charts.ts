@@ -15,8 +15,11 @@ export const SERIES = {
   aqua: { light: "#1baf7a", dark: "#199e70" },
 } satisfies Record<string, ChartColor>;
 
-/** Gris para lo secundario (p. ej. equipos fuera del 80 % en el Pareto). */
+/** Gris para lo secundario (p. ej. causas fuera del 80 % en el Pareto). */
 export const NEUTRAL: ChartColor = { light: "#b8c2cf", dark: "#4b5563" };
+
+/** Umbral de la regla 80/20 del diagrama de Pareto (en %). */
+export const PARETO_UMBRAL = 80;
 
 /** Colores de estado (reservados: no se usan para otras series). */
 export const STATUS = {

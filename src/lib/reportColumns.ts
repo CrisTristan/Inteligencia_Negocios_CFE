@@ -7,7 +7,59 @@
  * esas se sustituyen, en su misma posición, por las columnas elegidas de la
  * tabla a la que hacen referencia (id_tipo -> nombre_tipo).
  */
-import type { ColumnInfo, ForeignKeyInfo, ReportColumn } from "@/types/reporter";
+import type {
+  ColumnInfo,
+  FieldCatalog,
+  FieldGroup,
+  FieldRef,
+  ForeignKeyInfo,
+  ReportColumn,
+} from "@/types/reporter";
+
+/**
+ * Campos por los que se puede filtrar y ordenar: las columnas propias de la
+ * tabla y, por cada llave foránea, las columnas de su tabla referenciada
+ * (sin su llave primaria, que duplica la columna propia). Los campos
+ * foráneos se identifican como "<llave>.<columna>": id_equipo.num_economico.
+ *
+ * Los grupos alimentan los <optgroup> de los menús "Campo"; el mapa sirve
+ * para validar (servidor) y para conocer tipo y etiqueta de cada campo.
+ */
+export function buildFieldCatalog(
+  columns: ColumnInfo[],
+  foreignKeys: ForeignKeyInfo[],
+  tableLabel?: string,
+): FieldCatalog {
+  const fields = new Map<string, FieldRef>();
+  const groups: FieldGroup[] = [];
+
+  for (const c of columns) fields.set(c.name, { value: c.name, label: c.name, type: c.type });
+  groups.push({
+    label: tableLabel ? `Campos de ${tableLabel.toLowerCase()}` : "Campos de la tabla",
+    options: columns.map((c) => ({ value: c.name, label: c.name })),
+  });
+
+  for (const fk of foreignKeys) {
+    const refColumns = fk.refColumns.filter((rc) => rc.name !== fk.refColumn);
+    if (refColumns.length === 0) continue;
+    for (const rc of refColumns) {
+      const value = `${fk.column}.${rc.name}`;
+      fields.set(value, {
+        value,
+        label: `${fk.refTable}.${rc.name}`,
+        type: rc.type,
+        fk: fk.column,
+        refColumn: rc.name,
+      });
+    }
+    groups.push({
+      label: `${fk.refLabel} (${fk.column})`,
+      options: refColumns.map((rc) => ({ value: `${fk.column}.${rc.name}`, label: rc.name })),
+    });
+  }
+
+  return { groups, fields };
+}
 
 export function buildReportColumns(
   fields: string[],

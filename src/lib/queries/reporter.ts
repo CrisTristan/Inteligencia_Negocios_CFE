@@ -14,6 +14,7 @@ import "server-only";
 import { query } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import { isCompleteFilter, kindOf, opNeedsValue } from "@/lib/filters";
+import { buildFieldCatalog } from "@/lib/reportColumns";
 import {
   DEFAULT_TABLE,
   FECHA_CORTE,
@@ -22,6 +23,8 @@ import {
 } from "@/config/reporter";
 import type {
   ColumnInfo,
+  FieldCatalog,
+  FieldRef,
   FilterOp,
   ForeignKeyInfo,
   Kpis,
@@ -193,12 +196,15 @@ export function resolveQuery(
   const requested = new Set(toArray(params.campos));
   const fields = columns.filter((c) => requested.has(c.name)).map((c) => c.name);
 
+  // Filtros y orden aceptan columnas propias y de tablas foráneas (llave.columna).
+  const catalog = buildFieldCatalog(columns, foreignKeys);
+
   return {
     table,
     fields: fields.length > 0 ? fields : columns.map((c) => c.name),
     relations: resolveRelations(params, foreignKeys),
-    filters: resolveFilters(params, columns),
-    orderBy: columns.some((c) => c.name === orden) ? orden! : columns[0].name,
+    filters: resolveFilters(params, catalog),
+    orderBy: orden !== undefined && catalog.fields.has(orden) ? orden : columns[0].name,
     dir: first(params.dir) === "desc" ? "desc" : "asc",
     page: Number.isFinite(page) && page > 0 ? page : 1,
   };
@@ -239,22 +245,22 @@ const MAX_FILTERS = 10;
 
 /**
  * Filtros desde los arreglos paralelos ?fc=&fo=&fv=&fv2= (emparejados por
- * posición). Se descartan los que tengan un campo inexistente, un operador
- * no permitido para el tipo del campo o un valor inválido.
+ * posición). Se descartan los que tengan un campo inexistente (ni propio ni
+ * de una tabla foránea), un operador no permitido para el tipo del campo o
+ * un valor inválido.
  */
 function resolveFilters(
   params: Record<string, string | string[] | undefined>,
-  columns: ColumnInfo[],
+  catalog: FieldCatalog,
 ): ReporterFilter[] {
   const fc = toArray(params.fc);
   const fo = toArray(params.fo);
   const fv = toArray(params.fv);
   const fv2 = toArray(params.fv2);
-  const types = new Map(columns.map((c) => [c.name, c.type]));
 
   const filters: ReporterFilter[] = [];
   for (let i = 0; i < fc.length && filters.length < MAX_FILTERS; i++) {
-    const type = types.get(fc[i]);
+    const type = catalog.fields.get(fc[i])?.type;
     if (type === undefined) continue;
     const filter: ReporterFilter = {
       field: fc[i],
@@ -281,19 +287,27 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+/** Alias SQL de la tabla referenciada por una llave foránea: "r_id_tipo". */
+const fkAlias = (fk: string) => `"r_${fk}"`;
+
+/**
+ * Expresión SQL de un campo del catálogo. Las columnas propias se califican
+ * con el alias `t` (con los JOIN, "id_tipo" existiría en dos tablas); las
+ * foráneas, con el alias de su tabla referenciada.
+ */
+function fieldExpr(field: FieldRef): string {
+  return field.fk ? `${fkAlias(field.fk)}."${field.refColumn}"` : `t."${field.value}"`;
+}
+
 /**
  * Arma la cláusula WHERE de los filtros (ya validados por resolveFilters).
- * Los nombres de columna están en la lista blanca de `columns`; los valores
+ * Los nombres de columna están en la lista blanca del catálogo; los valores
  * viajan siempre como parámetros $n, empezando en $1.
- *
- * Las columnas se califican con el alias `t` de la tabla principal: con los
- * JOIN de las llaves foráneas, "id_tipo" existiría en dos tablas.
  */
 function buildWhere(
   filters: ReporterFilter[],
-  columns: ColumnInfo[],
+  catalog: FieldCatalog,
 ): { sql: string; params: unknown[] } {
-  const types = new Map(columns.map((c) => [c.name, c.type]));
   const params: unknown[] = [];
   const add = (value: unknown) => {
     params.push(value);
@@ -301,9 +315,10 @@ function buildWhere(
   };
 
   const conditions = filters.flatMap((f) => {
-    const type = types.get(f.field);
-    if (type === undefined) return [];
-    const col = `t."${f.field}"`;
+    const field = catalog.fields.get(f.field);
+    if (field === undefined) return [];
+    const type = field.type;
+    const col = fieldExpr(field);
     const kind = kindOf(type);
     const cast = kind === "number" ? "::int" : kind === "date" ? "::date" : "";
 
@@ -371,36 +386,61 @@ export async function getRows(
   reportColumns: ReportColumn[],
   foreignKeys: ForeignKeyInfo[],
 ): Promise<RowsPage> {
-  const where = buildWhere(q.filters, columns);
+  const catalog = buildFieldCatalog(columns, foreignKeys);
+  const where = buildWhere(q.filters, catalog);
+
+  // Todos los identificadores vienen de listas blancas: la tabla de
+  // TABLE_CATALOG, las columnas y llaves de information_schema. Los valores
+  // de filtro, LIMIT y OFFSET viajan como parámetros.
+  // Son LEFT JOIN por llave primaria: nunca duplican ni quitan filas.
+  const joinsFor = (fkColumns: Set<string>) =>
+    foreignKeys
+      .filter((fk) => fkColumns.has(fk.column))
+      .map(
+        (fk) =>
+          `LEFT JOIN "${fk.refTable}" AS ${fkAlias(fk.column)} ON ${fkAlias(fk.column)}."${fk.refColumn}" = t."${fk.column}"`,
+      )
+      .join("\n       ");
+
+  // Llaves foráneas que necesitan los filtros (campos "llave.columna").
+  const filterFks = new Set(
+    q.filters.flatMap((f) => {
+      const fk = catalog.fields.get(f.field)?.fk;
+      return fk ? [fk] : [];
+    }),
+  );
 
   // Total de registros que cumplen los filtros, para calcular las páginas.
-  // No necesita los JOIN: son LEFT JOIN por llave y no cambian el conteo.
+  // Solo lleva los JOIN que piden los filtros.
   const [{ total }] = await query<{ total: number }>(
-    `SELECT COUNT(*)::int AS total FROM "${q.table}" AS t ${where.sql}`,
+    `SELECT COUNT(*)::int AS total FROM "${q.table}" AS t ${joinsFor(filterFks)} ${where.sql}`,
     where.params,
   );
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(q.page, totalPages); // evita páginas fuera de rango
 
-  // Todos los identificadores vienen de listas blancas: la tabla de
-  // TABLE_CATALOG, las columnas y llaves de information_schema. Los valores
-  // de filtro, LIMIT y OFFSET viajan como parámetros.
-  const alias = (fk: string) => `"r_${fk}"`;
-  const usedFks = foreignKeys.filter((fk) => reportColumns.some((c) => c.fk === fk.column));
-  const joins = usedFks
-    .map(
-      (fk) =>
-        `LEFT JOIN "${fk.refTable}" AS ${alias(fk.column)} ON ${alias(fk.column)}."${fk.refColumn}" = t."${fk.column}"`,
-    )
-    .join("\n       ");
   const select = reportColumns
-    .map((c) => (c.source === "fk" ? `${alias(c.fk!)}."${c.refColumn}" AS "${c.key}"` : `t."${c.key}"`))
+    .map((c) => (c.source === "fk" ? `${fkAlias(c.fk!)}."${c.refColumn}" AS "${c.key}"` : `t."${c.key}"`))
     .join(", ");
 
-  // Ordenar por una llave foránea mostrada = ordenar por su primera columna
-  // visible (alfabético por nombre_marca, no por el número de id_marca).
+  // Orden:
+  //  - campo foráneo (id_equipo.num_economico) -> su columna en la tabla unida;
+  //  - llave foránea mostrada -> su primera columna visible (alfabético por
+  //    nombre_marca, no por el número de id_marca);
+  //  - columna propia -> t."columna".
+  const orderField = catalog.fields.get(q.orderBy) ?? catalog.fields.get(columns[0].name)!;
   const firstFkColumn = reportColumns.find((c) => c.fk === q.orderBy);
-  const orderExpr = firstFkColumn ? `${alias(q.orderBy)}."${firstFkColumn.refColumn}"` : `t."${q.orderBy}"`;
+  const orderExpr = firstFkColumn
+    ? `${fkAlias(q.orderBy)}."${firstFkColumn.refColumn}"`
+    : fieldExpr(orderField);
+
+  // JOIN de la consulta principal: columnas mostradas + filtros + orden.
+  const usedFks = new Set([
+    ...reportColumns.flatMap((c) => (c.fk ? [c.fk] : [])),
+    ...filterFks,
+    ...(orderField.fk ? [orderField.fk] : []),
+  ]);
+  const joins = joinsFor(usedFks);
 
   const n = where.params.length;
   const raw = await query<Record<string, unknown>>(

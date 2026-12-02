@@ -11,6 +11,7 @@
 import { useOptimistic, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Loader2 } from "lucide-react";
+import { chartsHref } from "@/lib/url";
 import type { ChartFilterOptions, ChartFilters as Filters } from "@/types/charts";
 
 interface ChartFiltersProps {
@@ -33,14 +34,9 @@ export function ChartFilters({ heading, options, filters, children }: ChartFilte
       : "Todos";
 
   function apply(next: Filters) {
-    const params = new URLSearchParams();
-    if (next.zona !== null) params.set("zona", next.zona);
-    if (next.tipo !== null) params.set("tipo", String(next.tipo));
-    if (next.anio !== null) params.set("anio", String(next.anio));
-    const qs = params.toString();
     startTransition(() => {
       setCurrent(next);
-      router.push(qs ? `/charts?${qs}` : "/charts", { scroll: false });
+      router.push(chartsHref(next), { scroll: false });
     });
   }
 

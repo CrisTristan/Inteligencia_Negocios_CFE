@@ -113,6 +113,33 @@ export interface ReportColumn {
   refColumn?: string;
 }
 
+/**
+ * Campo por el que se puede filtrar u ordenar: una columna propia ("modelo")
+ * o una columna de una tabla foránea ("id_equipo.num_economico").
+ */
+export interface FieldRef {
+  /** Valor que viaja en la URL (fc=, orden=). */
+  value: string;
+  /** Texto legible para resúmenes: "modelo" o "equipo.num_economico". */
+  label: string;
+  type: string;
+  /** Solo en campos foráneos: la llave y la columna de la tabla referenciada. */
+  fk?: string;
+  refColumn?: string;
+}
+
+/** Grupo del menú "Campo": un título (tabla) y sus columnas. */
+export interface FieldGroup {
+  label: string;
+  options: { value: string; label: string }[];
+}
+
+/** Campos filtrables/ordenables de una tabla, agrupados para los menús. */
+export interface FieldCatalog {
+  groups: FieldGroup[];
+  fields: Map<string, FieldRef>;
+}
+
 /** Parámetros de la consulta ya validados que llegan desde la URL. */
 export interface ReporterQuery {
   table: TableName;

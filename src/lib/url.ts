@@ -1,4 +1,18 @@
+import type { ChartFilters } from "@/types/charts";
 import type { ReporterQuery } from "@/types/reporter";
+
+/**
+ * URL de /charts con sus filtros (?zona=&tipo=&anio=); los que están en
+ * "Todos" se omiten.
+ */
+export function chartsHref(filters: ChartFilters): string {
+  const params = new URLSearchParams();
+  if (filters.zona !== null) params.set("zona", filters.zona);
+  if (filters.tipo !== null) params.set("tipo", String(filters.tipo));
+  if (filters.anio !== null) params.set("anio", String(filters.anio));
+  const qs = params.toString();
+  return qs ? `/charts?${qs}` : "/charts";
+}
 
 /** Datos para acortar la URL omitiendo lo que coincide con los valores por defecto. */
 export interface HrefDefaults {

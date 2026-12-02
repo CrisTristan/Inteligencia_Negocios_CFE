@@ -58,16 +58,27 @@ export interface DashboardData {
   porMes: { mes: string; realizados: number; vencidos: number; programados: number }[];
   /** % de cumplimiento preventivo por año, 12 meses (null = sin dato o posterior al corte). */
   cumplimientoMensual: { anio: number; data: (number | null)[] }[];
-  porSubestacion: LabeledValue[];
   pareto: ParetoData;
 }
 
-/** Pareto de fallas: correctivos por equipo y el grupo que concentra el 80 %. */
+/** Una barra del Pareto: una causa de falla con su peso y su acumulado. */
+export interface ParetoRow extends LabeledValue {
+  /** % de esta causa sobre el total de fallas (1 decimal). */
+  pct: number;
+  /** % acumulado de mayor a menor, hasta esta causa (1 decimal). */
+  acumulado: number;
+  /** true = "pocos vitales": la causa empieza antes de llegar al 80 %. */
+  vital: boolean;
+}
+
+/** Pareto de causas de falla (observaciones de los mantenimientos correctivos). */
 export interface ParetoData {
-  /** Los equipos con más correctivos (top N); `vital` = dentro del 80 %. */
-  rows: (LabeledValue & { vital: boolean })[];
-  totalCorrectivos: number;
-  equiposConFalla: number;
-  /** Cuántos equipos (de mayor a menor) suman al menos el 80 % de los correctivos. */
+  /** Todas las causas, de mayor a menor número de fallas. */
+  rows: ParetoRow[];
+  /** Total de correctivos (= 100 % del eje). */
+  totalFallas: number;
+  /** Cuántas causas forman los "pocos vitales". */
   vitales: number;
+  /** % de fallas que explican esas causas vitales. */
+  pctVitales: number;
 }
