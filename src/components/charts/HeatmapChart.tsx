@@ -4,8 +4,8 @@
  * pocas fallas, oscuro = muchas).
  *
  * Es una tabla HTML que se renderiza en el servidor (no usa Chart.js): el
- * color sale de `color-mix()` entre el azul de la serie y el fondo de la
- * tarjeta, así que funciona en modo claro y oscuro sin JavaScript.
+ * color sale de `color-mix()` entre rojo y amarillo (amarillo → naranja →
+ * rojo), así que funciona en modo claro y oscuro sin JavaScript.
  *
  *   - Fila oscura de punta a punta  → subestación con problemas crónicos.
  *   - Columna oscura                → mes problemático en toda la zona.
@@ -15,22 +15,22 @@
  *   <HeatmapChart data={d.heatmap} />
  */
 import { colorVars } from "./colorVars";
-import { SERIES, TEMPORADA_LLUVIAS } from "@/config/charts";
+import { TEMPORADA_LLUVIAS } from "@/config/charts";
 import { MONTHS_SHORT } from "@/lib/format";
 import type { HeatmapData } from "@/types/charts";
 
 /** Intensidad mínima para 1 falla: así se distingue de una celda en cero. */
 const MIN_PCT = 15;
 
-/** % de azul de una celda (0 = sin fallas; de MIN_PCT a 100 según el máximo). */
+/** % de rojo de una celda (0 = sin fallas; de MIN_PCT a 100 según el máximo). */
 function intensity(value: number, max: number): number {
   if (value <= 0 || max <= 0) return 0;
   return Math.round(MIN_PCT + ((100 - MIN_PCT) * value) / max);
 }
 
-/** Fondo de una celda: mezcla del azul (--heat) con el fondo de la tarjeta. */
+/** Fondo de una celda: mezcla del rojo (--heat) con amarillo (pasa por naranja). */
 function heatBg(pct: number): string {
-  return `color-mix(in oklab, var(--heat) ${pct}%, var(--color-surface))`;
+  return `color-mix(in oklab, var(--heat) ${pct}%, #fde047)`;
 }
 
 /** Sobre los tonos oscuros el número va en blanco. */
@@ -56,8 +56,7 @@ export function HeatmapChart({ data }: { data: HeatmapData }) {
   const inSeason = (i: number) => i + 1 >= desde && i + 1 <= hasta;
 
   return (
-    <div className={HEAT_VARS} style={colorVars(SERIES.blue)}>
-      <HeatmapLegend max={max} />
+    <div className={HEAT_VARS} style={colorVars({ light: "#dc2626", dark: "#ef4444" })}>
 
       {/* En pantallas angostas la tabla se desplaza dentro de la tarjeta. */}
       <div className="-mx-1 overflow-x-auto px-1">
@@ -126,8 +125,8 @@ export function HeatmapChart({ data }: { data: HeatmapData }) {
                         pct === 0
                           ? "bg-slate-50 text-slate-400"
                           : pct >= ON_DARK_PCT
-                            ? "font-semibold text-white"
-                            : "font-semibold text-slate-900"
+                            ? "font-semibold text-white dark:text-black"
+                            : "font-semibold text-slate-900 dark:text-black"
                       }`}
                       style={pct > 0 ? { background: heatBg(pct) } : undefined}
                     >
@@ -160,6 +159,7 @@ export function HeatmapChart({ data }: { data: HeatmapData }) {
           </tfoot>
         </table>
       </div>
+      <HeatmapLegend max={max} />
     </div>
   );
 }
@@ -175,7 +175,7 @@ function HeatmapLegend({ max }: { max: number }) {
       : [...new Set([1, 0.25, 0.5, 0.75, 1].map((f, i) => (i === 0 ? 1 : Math.max(1, Math.round(f * max)))))];
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-700">
+    <div className="mx-auto mt-3 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-lg border border-line px-4 py-2 text-xs text-slate-700">
       <span className="flex items-center gap-2">
         <span className="h-3 w-5 rounded-sm border border-line bg-slate-50" aria-hidden="true" />
         Sin fallas
@@ -189,7 +189,11 @@ function HeatmapLegend({ max }: { max: number }) {
               className="flex h-5 min-w-7 items-center justify-center rounded-sm px-1 text-[10px] font-semibold tabular-nums"
               style={{ background: heatBg(intensity(v, max)) }}
             >
-              <span className={intensity(v, max) >= ON_DARK_PCT ? "text-white" : "text-slate-900"}>{v}</span>
+              <span
+                className={`${intensity(v, max) >= ON_DARK_PCT ? "text-white" : "text-slate-900"} dark:text-black`}
+              >
+                {v}
+              </span>
             </span>
           ))}
         </span>

@@ -284,7 +284,7 @@ export function ParetoChart({ rows, total, vitales, height = 420 }: ParetoChartP
       },
     },
     plugins: {
-      legend: { display: false }, // leyenda en HTML, arriba de la gráfica
+      legend: { display: false }, // leyenda en HTML, debajo de la gráfica
       tooltip: {
         boxPadding: 4,
         callbacks: {
@@ -316,7 +316,6 @@ export function ParetoChart({ rows, total, vitales, height = 420 }: ParetoChartP
 
   return (
     <div>
-      <ParetoLegend />
       {/* En pantallas angostas la gráfica se desplaza dentro de la tarjeta. */}
       <div className="-mx-1 overflow-x-auto px-1">
         <div className="min-w-[640px]" style={{ height }}>
@@ -330,6 +329,7 @@ export function ParetoChart({ rows, total, vitales, height = 420 }: ParetoChartP
           />
         </div>
       </div>
+      <ParetoLegend />
     </div>
   );
 }
@@ -339,7 +339,7 @@ function ParetoLegend() {
   const item = "flex items-center gap-2";
   const swatch = "h-2.5 w-2.5 rounded-sm bg-(--c-l) dark:bg-(--c-d)";
   return (
-    <ul className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-700">
+    <ul className="mx-auto mt-3 flex w-fit max-w-full flex-wrap justify-center gap-x-5 gap-y-2 rounded-lg border border-line px-4 py-2 text-xs text-slate-700">
       <li className={item}>
         <span className={swatch} style={colorVars(SERIES.blue)} />
         Pocos vitales (hasta el {PARETO_UMBRAL} %)
