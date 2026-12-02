@@ -1,45 +1,45 @@
 /**
  * Mapa de calor de fallas: filas = subestaciones, columnas = meses del año y
- * el color de cada celda = número de mantenimientos correctivos (claro =
- * pocas fallas, oscuro = muchas).
+ * el color de cada celda = número de mantenimientos correctivos (verde =
+ * pocas fallas → amarillo → naranja → rojo = muchas).
  *
  * Es una tabla HTML que se renderiza en el servidor (no usa Chart.js): el
- * color sale de `color-mix()` entre rojo y amarillo (amarillo → naranja →
- * rojo), así que funciona en modo claro y oscuro sin JavaScript.
+ * color sale de `color-mix()` entre los tonos de HEAT_STOPS, así que
+ * funciona en modo claro y oscuro sin JavaScript.
  *
- *   - Fila oscura de punta a punta  → subestación con problemas crónicos.
- *   - Columna oscura                → mes problemático en toda la zona.
- *   - Celda oscura aislada          → evento puntual que vale investigar.
+ *   - Fila roja de punta a punta  → subestación con problemas crónicos.
+ *   - Columna roja                → mes problemático en toda la zona.
+ *   - Celda roja aislada          → evento puntual que vale investigar.
  *
  * @example
  *   <HeatmapChart data={d.heatmap} />
  */
-import { colorVars } from "./colorVars";
 import { TEMPORADA_LLUVIAS } from "@/config/charts";
 import { MONTHS_SHORT } from "@/lib/format";
 import type { HeatmapData } from "@/types/charts";
 
-/** Intensidad mínima para 1 falla: así se distingue de una celda en cero. */
-const MIN_PCT = 15;
+/**
+ * Escala de color de menos a más fallas. Son tonos claros (400) para que el
+ * número en negro se lea bien en todos, en modo claro y oscuro.
+ */
+const HEAT_STOPS = ["#4ade80", "#facc15", "#fb923c", "#ef4444"]; // verde, amarillo, naranja, rojo
 
-/** % de rojo de una celda (0 = sin fallas; de MIN_PCT a 100 según el máximo). */
-function intensity(value: number, max: number): number {
-  if (value <= 0 || max <= 0) return 0;
-  return Math.round(MIN_PCT + ((100 - MIN_PCT) * value) / max);
+/**
+ * Fondo de una celda con `value` fallas (> 0): 1 falla = verde, el máximo =
+ * rojo; los valores intermedios se interpolan entre los colores de la escala.
+ */
+function heatBg(value: number, max: number): string {
+  const t = max <= 1 ? 1 : (value - 1) / (max - 1); // 0..1
+  const pos = t * (HEAT_STOPS.length - 1);
+  const i = Math.min(Math.floor(pos), HEAT_STOPS.length - 2);
+  const pct = Math.round((pos - i) * 100);
+  return `color-mix(in oklab, ${HEAT_STOPS[i + 1]} ${pct}%, ${HEAT_STOPS[i]})`;
 }
 
-/** Fondo de una celda: mezcla del rojo (--heat) con amarillo (pasa por naranja). */
-function heatBg(pct: number): string {
-  return `color-mix(in oklab, var(--heat) ${pct}%, #fde047)`;
-}
-
-/** Sobre los tonos oscuros el número va en blanco. */
-const ON_DARK_PCT = 60;
+/** Texto de las celdas con color: casi negro en claro, negro en oscuro. */
+const HEAT_TEXT = "font-semibold text-slate-900 dark:text-black";
 
 const plural = (n: number) => `${n} ${n === 1 ? "falla" : "fallas"}`;
-
-/** Clases que eligen el tono de --heat según el modo (ver colorVars). */
-const HEAT_VARS = "[--heat:var(--c-l)] dark:[--heat:var(--c-d)]";
 
 export function HeatmapChart({ data }: { data: HeatmapData }) {
   const { rows, colTotals, max, total } = data;
@@ -56,7 +56,7 @@ export function HeatmapChart({ data }: { data: HeatmapData }) {
   const inSeason = (i: number) => i + 1 >= desde && i + 1 <= hasta;
 
   return (
-    <div className={HEAT_VARS} style={colorVars({ light: "#dc2626", dark: "#ef4444" })}>
+    <div>
 
       {/* En pantallas angostas la tabla se desplaza dentro de la tarjeta. */}
       <div className="-mx-1 overflow-x-auto px-1">
@@ -115,25 +115,18 @@ export function HeatmapChart({ data }: { data: HeatmapData }) {
                 >
                   {r.label}
                 </th>
-                {r.values.map((v, i) => {
-                  const pct = intensity(v, max);
-                  return (
-                    <td
-                      key={i}
-                      title={`${r.label} · ${MONTHS_SHORT[i]}: ${plural(v)}`}
-                      className={`h-9 rounded-[4px] text-center tabular-nums ${
-                        pct === 0
-                          ? "bg-slate-50 text-slate-400"
-                          : pct >= ON_DARK_PCT
-                            ? "font-semibold text-white dark:text-black"
-                            : "font-semibold text-slate-900 dark:text-black"
-                      }`}
-                      style={pct > 0 ? { background: heatBg(pct) } : undefined}
-                    >
-                      {v === 0 ? <span aria-label="0">·</span> : v}
-                    </td>
-                  );
-                })}
+                {r.values.map((v, i) => (
+                  <td
+                    key={i}
+                    title={`${r.label} · ${MONTHS_SHORT[i]}: ${plural(v)}`}
+                    className={`h-9 rounded-[4px] text-center tabular-nums ${
+                      v <= 0 ? "bg-slate-50 text-slate-400" : HEAT_TEXT
+                    }`}
+                    style={v > 0 ? { background: heatBg(v, max) } : undefined}
+                  >
+                    {v === 0 ? <span aria-label="0">·</span> : v}
+                  </td>
+                ))}
                 <td className="pr-1 text-right font-semibold tabular-nums text-slate-900">{r.total}</td>
               </tr>
             ))}
@@ -186,14 +179,10 @@ function HeatmapLegend({ max }: { max: number }) {
           {samples.map((v) => (
             <span
               key={v}
-              className="flex h-5 min-w-7 items-center justify-center rounded-sm px-1 text-[10px] font-semibold tabular-nums"
-              style={{ background: heatBg(intensity(v, max)) }}
+              className={`flex h-5 min-w-7 items-center justify-center rounded-sm px-1 text-[10px] tabular-nums ${HEAT_TEXT}`}
+              style={{ background: heatBg(v, max) }}
             >
-              <span
-                className={`${intensity(v, max) >= ON_DARK_PCT ? "text-white" : "text-slate-900"} dark:text-black`}
-              >
-                {v}
-              </span>
+              {v}
             </span>
           ))}
         </span>
