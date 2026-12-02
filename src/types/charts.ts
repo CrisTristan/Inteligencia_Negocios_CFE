@@ -59,6 +59,7 @@ export interface DashboardData {
   /** % de cumplimiento preventivo por año, 12 meses (null = sin dato o posterior al corte). */
   cumplimientoMensual: { anio: number; data: (number | null)[] }[];
   pareto: ParetoData;
+  heatmap: HeatmapData;
 }
 
 /** Una barra del Pareto: una causa de falla con su peso y su acumulado. */
@@ -81,4 +82,24 @@ export interface ParetoData {
   vitales: number;
   /** % de fallas que explican esas causas vitales. */
   pctVitales: number;
+}
+
+/** Una fila del mapa de calor: una subestación con sus fallas por mes. */
+export interface HeatmapRow {
+  label: string;
+  /** 12 valores, Ene–Dic: número de mantenimientos correctivos. */
+  values: number[];
+  total: number;
+}
+
+/** Mapa de calor de fallas (correctivos) por subestación y mes del año. */
+export interface HeatmapData {
+  /** Subestaciones de mayor a menor número de fallas. */
+  rows: HeatmapRow[];
+  /** Total de fallas de cada mes (12 valores). */
+  colTotals: number[];
+  /** Valor de la celda más alta (tope de la escala de color). */
+  max: number;
+  /** Total de fallas (= suma de todas las celdas). */
+  total: number;
 }

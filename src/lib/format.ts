@@ -12,6 +12,12 @@ export function formatDate(iso: string): string {
 /** Meses abreviados en español. */
 export const MONTHS_SHORT = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
+/** Meses completos en español. */
+export const MONTHS_LONG = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
 /** "2025-01" -> "Ene 25". */
 export function monthLabel(yearMonth: string): string {
   const [y, m] = yearMonth.split("-");

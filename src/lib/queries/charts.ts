@@ -20,6 +20,7 @@ import type {
   ChartFilterOptions,
   ChartFilters,
   DashboardData,
+  HeatmapData,
   LabeledValue,
   ParetoData,
 } from "@/types/charts";
@@ -27,7 +28,7 @@ import type {
 /** Equipos filtrados por zona ($1) y tipo ($2). */
 const EQ_CTE = `
   eq AS (
-    SELECT e.id_equipo, e.id_tipo, e.id_marca, e.id_estado
+    SELECT e.id_equipo, e.id_tipo, e.id_marca, e.id_estado, e.id_ubicacion
       FROM equipo e
       JOIN ubicacion u ON u.id_ubicacion = e.id_ubicacion
      WHERE ($1::text IS NULL OR u.zona = $1)
@@ -92,7 +93,7 @@ export async function getDashboard(
   const firstYear = years[0] ?? Number(FECHA_CORTE.slice(0, 4));
   const lastYear = years[years.length - 1] ?? firstYear;
 
-  const [equipos, porTipo, porEstadoRaw, porMarca, mant, porMes, cumplimiento, causas] =
+  const [equipos, porTipo, porEstadoRaw, porMarca, mant, porMes, cumplimiento, causas, fallasSeMes] =
     await Promise.all([
       query<{
         equipos: number;
@@ -192,6 +193,19 @@ export async function getDashboard(
           ORDER BY value DESC, label`,
         [filters.zona, filters.tipo, filters.anio],
       ),
+      // Mapa de calor: correctivos por subestación y mes del año. Parte de
+      // `eq` para que aparezcan también las subestaciones sin fallas (mes NULL).
+      query<{ label: string; mes: number | null; value: number }>(
+        `WITH ${M_CTE}
+         SELECT u.subestacion AS label,
+                EXTRACT(MONTH FROM m.fecha_programada)::int AS mes,
+                COUNT(m.id_mantenimiento)::int AS value
+           FROM eq
+           JOIN ubicacion u ON u.id_ubicacion = eq.id_ubicacion
+           LEFT JOIN m ON m.id_equipo = eq.id_equipo AND m.tipo_mantenimiento = 'Correctivo'
+          GROUP BY 1, 2`,
+        [filters.zona, filters.tipo, filters.anio],
+      ),
     ]);
 
   const e = equipos[0];
@@ -232,6 +246,32 @@ export async function getDashboard(
     porMes,
     cumplimientoMensual,
     pareto: buildPareto(causas),
+    heatmap: buildHeatmap(fallasSeMes),
+  };
+}
+
+/**
+ * Arma la matriz subestación × mes (12 columnas) con totales por fila y por
+ * columna. Filas de mayor a menor número de fallas; empates por nombre.
+ */
+function buildHeatmap(raw: { label: string; mes: number | null; value: number }[]): HeatmapData {
+  const byLabel = new Map<string, number[]>();
+  for (const r of raw) {
+    const values = byLabel.get(r.label) ?? Array<number>(12).fill(0);
+    if (r.mes !== null) values[r.mes - 1] += r.value;
+    byLabel.set(r.label, values);
+  }
+
+  const rows = [...byLabel]
+    .map(([label, values]) => ({ label, values, total: values.reduce((a, b) => a + b, 0) }))
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, "es"));
+
+  const colTotals = Array.from({ length: 12 }, (_, i) => rows.reduce((sum, r) => sum + r.values[i], 0));
+  return {
+    rows,
+    colTotals,
+    max: Math.max(0, ...rows.flatMap((r) => r.values)),
+    total: colTotals.reduce((a, b) => a + b, 0),
   };
 }
 

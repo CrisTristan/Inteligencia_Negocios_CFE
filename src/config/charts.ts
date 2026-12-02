@@ -43,6 +43,12 @@ export const ESTADOS: { nombre: string; color: string }[] = [
 /** Color de cada año en la gráfica de cumplimiento (orden fijo por año). */
 export const YEAR_COLORS: ChartColor[] = [SERIES.blue, SERIES.orange, SERIES.aqua];
 
+/**
+ * Temporada de lluvias y huracanes en Quintana Roo (meses 1–12, inclusivos).
+ * El mapa de calor la marca sobre sus columnas.
+ */
+export const TEMPORADA_LLUVIAS = { desde: 6, hasta: 11, nombre: "Temporada de lluvias y huracanes" };
+
 export const CHARTS_PAGE = {
   title: "Inventario y mantenimiento",
   subtitle: "Departamento de Control y Comunicaciones · CFE",

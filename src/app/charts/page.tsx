@@ -8,9 +8,10 @@ import { HorizontalChart } from "@/components/charts/HorizontalChart";
 import { ColumnChart } from "@/components/charts/ColumnChart";
 import { LineChart } from "@/components/charts/LineChart";
 import { ParetoChart } from "@/components/charts/ParetoChart";
+import { HeatmapChart } from "@/components/charts/HeatmapChart";
 import { APP, FECHA_CORTE } from "@/config/reporter";
-import { CHARTS_PAGE, ESTADOS, PARETO_UMBRAL, SERIES, YEAR_COLORS } from "@/config/charts";
-import { formatDateMedium, formatNumber, monthLabel, MONTHS_SHORT } from "@/lib/format";
+import { CHARTS_PAGE, ESTADOS, PARETO_UMBRAL, SERIES, TEMPORADA_LLUVIAS, YEAR_COLORS } from "@/config/charts";
+import { formatDateMedium, formatNumber, monthLabel, MONTHS_SHORT, MONTHS_LONG } from "@/lib/format";
 import { getChartFilterOptions, getDashboard, resolveChartFilters } from "@/lib/queries/charts";
 import { RememberView } from "@/components/layout/RememberView";
 import { chartsHref } from "@/lib/url";
@@ -47,6 +48,7 @@ async function ChartsContent({ searchParams }: { searchParams: PageProps<"/chart
   const d = await getDashboard(filters, options);
   const k = d.kpis;
   const p = d.pareto;
+  const h = d.heatmap;
 
   const pct = (part: number, total: number) => (total > 0 ? Math.round((100 * part) / total) : 0);
   const years = d.cumplimientoMensual.map((s) => s.anio);
@@ -58,6 +60,17 @@ async function ChartsContent({ searchParams }: { searchParams: PageProps<"/chart
     50,
     ...d.cumplimientoMensual.flatMap((s) => s.data.filter((v): v is number => v !== null)),
   );
+
+  // Lectura rápida del mapa de calor: dónde, cuándo y el foco más intenso.
+  const argmax = (xs: number[]) => xs.reduce((best, v, i) => (v > xs[best] ? i : best), 0);
+  const mesPico = argmax(h.colTotals);
+  const celdaPico = h.rows
+    .flatMap((r) => r.values.map((v, i) => ({ label: r.label, mes: i, value: v })))
+    .reduce((best, c) => (c.value > best.value ? c : best), { label: "", mes: 0, value: 0 });
+  const enTemporada = h.colTotals
+    .slice(TEMPORADA_LLUVIAS.desde - 1, TEMPORADA_LLUVIAS.hasta)
+    .reduce((a, b) => a + b, 0);
+  const mesesTemporada = `${MONTHS_SHORT[TEMPORADA_LLUVIAS.desde - 1]}–${MONTHS_SHORT[TEMPORADA_LLUVIAS.hasta - 1]}`;
 
   const heading = (
     <div>
@@ -240,19 +253,19 @@ async function ChartsContent({ searchParams }: { searchParams: PageProps<"/chart
       >
         {p.totalFallas > 0 && (
           <dl className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <ParetoStat label="Fallas analizadas" value={formatNumber(p.totalFallas)} detail="mantenimientos correctivos" />
-            <ParetoStat
+            <MiniStat label="Fallas analizadas" value={formatNumber(p.totalFallas)} detail="mantenimientos correctivos" />
+            <MiniStat
               label="Causas distintas"
               value={String(p.rows.length)}
               detail="registradas en observaciones"
             />
-            <ParetoStat
+            <MiniStat
               label="Pocos vitales"
               value={`${p.pctVitales} %`}
               detail={`de las fallas en ${p.vitales} de ${p.rows.length} causas`}
               accent
             />
-            <ParetoStat
+            <MiniStat
               label="Causa principal"
               value={`${p.rows[0].pct} %`}
               detail={`${p.rows[0].label} · ${p.rows[0].value} fallas`}
@@ -261,12 +274,67 @@ async function ChartsContent({ searchParams }: { searchParams: PageProps<"/chart
         )}
         <ParetoChart rows={p.rows} total={p.totalFallas} vitales={p.vitales} />
       </ChartCard>
+
+      {/* ---------- Mapa de calor: fallas por subestación y mes ---------- */}
+      <ChartCard
+        title="Mapa de calor · fallas por subestación y mes"
+        meta={`${filters.anio ?? yearRange} · mantenimientos correctivos por mes del año`}
+        footer={
+          h.total > 0 && (
+            <p className="max-w-4xl leading-relaxed">
+              <strong className="font-semibold text-slate-900">Cómo se lee:</strong> cada celda cuenta las fallas
+              de una subestación en un mes; entre más oscura, más fallas. Una{" "}
+              <strong className="font-semibold text-slate-900">fila oscura</strong> de punta a punta señala una
+              subestación con problemas crónicos; una{" "}
+              <strong className="font-semibold text-slate-900">columna oscura</strong>, un mes problemático en
+              toda la zona (lluvias, huracanes o tormentas eléctricas, que dañan equipo electrónico); y una{" "}
+              <strong className="font-semibold text-slate-900">celda oscura aislada</strong>, un evento puntual
+              que vale la pena investigar.
+              {filters.anio === null && " Con todos los años, cada mes suma las fallas de todos los años."}
+            </p>
+          )
+        }
+        table={{
+          headers: ["Subestación", ...MONTHS_SHORT, "Total"],
+          rows: [
+            ...h.rows.map((r) => [r.label, ...r.values, r.total]),
+            ["Total", ...h.colTotals, h.total],
+          ],
+        }}
+      >
+        {h.total > 0 && (
+          <dl className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <MiniStat
+              label="Subestación con más fallas"
+              value={formatNumber(h.rows[0].total)}
+              detail={`${h.rows[0].label} · ${pct(h.rows[0].total, h.total)} % del total`}
+              accent
+            />
+            <MiniStat
+              label="Mes con más fallas"
+              value={formatNumber(h.colTotals[mesPico])}
+              detail={`${MONTHS_LONG[mesPico]} · ${pct(h.colTotals[mesPico], h.total)} % del total`}
+            />
+            <MiniStat
+              label="Foco más intenso"
+              value={formatNumber(celdaPico.value)}
+              detail={`${celdaPico.label} · ${MONTHS_LONG[celdaPico.mes]}`}
+            />
+            <MiniStat
+              label="En temporada de lluvias"
+              value={`${pct(enTemporada, h.total)} %`}
+              detail={`${enTemporada} de ${h.total} fallas (${mesesTemporada})`}
+            />
+          </dl>
+        )}
+        <HeatmapChart data={h} />
+      </ChartCard>
     </ChartFilters>
   );
 }
 
-/** Indicador compacto sobre el Pareto (lectura rápida para la exposición). */
-function ParetoStat({
+/** Indicador compacto sobre una gráfica (lectura rápida para la exposición). */
+function MiniStat({
   label,
   value,
   detail,
@@ -312,6 +380,7 @@ function ChartsSkeleton() {
         <div className="h-80 rounded-xl bg-surface" />
       </div>
       <div className="h-140 rounded-xl bg-surface" />
+      <div className="h-120 rounded-xl bg-surface" />
     </div>
   );
 }

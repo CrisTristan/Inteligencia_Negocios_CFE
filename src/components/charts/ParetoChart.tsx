@@ -15,13 +15,13 @@
  * @example
  *   <ParetoChart rows={d.pareto.rows} total={d.pareto.totalFallas} vitales={d.pareto.vitales} />
  */
-import type { CSSProperties } from "react";
 import { Chart as ChartJs } from "react-chartjs-2";
 import type { ChartData, ChartOptions, Plugin } from "chart.js";
 import "./setup";
 import { useChartTheme } from "./useChartTheme";
+import { colorVars } from "./colorVars";
 import { NEUTRAL, PARETO_UMBRAL, SERIES } from "@/config/charts";
-import type { ChartColor, ParetoRow } from "@/types/charts";
+import type { ParetoRow } from "@/types/charts";
 
 interface ParetoChartProps {
   rows: ParetoRow[];
@@ -332,16 +332,6 @@ export function ParetoChart({ rows, total, vitales, height = 420 }: ParetoChartP
       </div>
     </div>
   );
-}
-
-/**
- * Pasa los dos tonos de un ChartColor como variables CSS; las clases
- * `*-(--c-l) dark:*-(--c-d)` eligen el del modo activo. Así el HTML del
- * servidor y el del navegador coinciden (el servidor no conoce el tema).
- */
-function colorVars(color: ChartColor): CSSProperties {
-  const { light, dark } = typeof color === "string" ? { light: color, dark: color } : color;
-  return { "--c-l": light, "--c-d": dark } as CSSProperties;
 }
 
 /** Leyenda: qué es cada barra, la línea y el umbral. */
