@@ -17,6 +17,16 @@ export const PAGE_SIZE = 12;
 /** Tope de registros al exportar el reporte a Excel (protege la memoria del servidor). */
 export const EXPORT_MAX_ROWS = 50_000;
 
+/**
+ * Tope de registros de "Todos los filtrados" al exportar a PDF (~20 hojas).
+ * Más que eso deja de ser un documento legible: se pide afinar los filtros
+ * o usar Excel.
+ */
+export const PDF_MAX_ROWS = 500;
+
+/** A partir de este número de columnas el PDF se genera en horizontal. */
+export const PDF_LANDSCAPE_FROM = 7;
+
 /** Tabla que se muestra cuando la URL no indica una (o indica una inválida). */
 export const DEFAULT_TABLE: TableName = "equipo";
 

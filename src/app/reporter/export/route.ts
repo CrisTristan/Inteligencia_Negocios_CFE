@@ -2,8 +2,8 @@ import ExcelJS from "exceljs";
 import type { NextRequest } from "next/server";
 import { COMPANY, DOCUMENT, TABLE_CATALOG } from "@/config/reporter";
 import { formatDate, todayISO } from "@/lib/format";
-import { describeFilter } from "@/lib/filters";
-import { buildFieldCatalog, buildReportColumns } from "@/lib/reportColumns";
+import { describeFilters } from "@/lib/filters";
+import { buildReportColumns } from "@/lib/reportColumns";
 import {
   getAllRows,
   getColumns,
@@ -39,13 +39,7 @@ export async function GET(request: NextRequest) {
     const rows = await getAllRows(query, columns, reportColumns, foreignKeys);
 
     const { label } = TABLE_CATALOG[table];
-    const catalog = buildFieldCatalog(columns, foreignKeys);
-    const filterText = query.filters
-      .map((f) => {
-        const field = catalog.fields.get(f.field);
-        return describeFilter(f, field?.type ?? "texto", field?.label);
-      })
-      .join(" · ");
+    const filterText = describeFilters(query.filters, columns, foreignKeys);
 
     const buffer = await buildWorkbook({
       title: `Reporte de ${label.toLowerCase()}`,

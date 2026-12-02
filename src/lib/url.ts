@@ -50,6 +50,28 @@ export function reporterExportHref(q: ReporterQuery, defaults: HrefDefaults = {}
   return `/reporter/export?${reporterParams(q, defaults).toString()}`;
 }
 
+/** Qué registros lleva el PDF: la página visible o todos los filtrados. */
+export type PdfScope = "pagina" | "todos";
+
+/**
+ * URL de descarga del reporte en PDF (route handler /reporter/export/pdf):
+ * misma consulta que la vista más `alcance`; la página solo viaja cuando se
+ * exporta la página visible. Con `inline` el PDF se muestra en vez de
+ * descargarse (botón Imprimir).
+ */
+export function reporterPdfHref(
+  q: ReporterQuery,
+  alcance: PdfScope,
+  defaults: HrefDefaults = {},
+  { inline = false }: { inline?: boolean } = {},
+): string {
+  const params = reporterParams(q, defaults);
+  params.set("alcance", alcance);
+  if (alcance === "pagina") params.set("page", String(q.page));
+  if (inline) params.set("inline", "1");
+  return `/reporter/export/pdf?${params.toString()}`;
+}
+
 /** Parámetros de la consulta (todo menos la página), omitiendo los valores por defecto. */
 function reporterParams(next: ReporterQuery, defaults: HrefDefaults): URLSearchParams {
   const params = new URLSearchParams({ tabla: next.table });

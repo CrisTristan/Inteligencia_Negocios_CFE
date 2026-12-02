@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSpreadsheet } from "lucide-react";
 import { SectionCard } from "@/components/ui/SectionCard";
+import { ScopeMenu, type ScopeMenuItem } from "@/components/reporter/ScopeMenu";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClassName } from "@/components/ui/Button";
-import { COMPANY, DOCUMENT } from "@/config/reporter";
+import { COMPANY, DOCUMENT, PDF_MAX_ROWS } from "@/config/reporter";
 import { formatDate, formatNumber } from "@/lib/format";
-import { describeFilter } from "@/lib/filters";
-import { reporterExportHref, reporterHref, type HrefDefaults } from "@/lib/url";
-import { buildFieldCatalog } from "@/lib/reportColumns";
+import { describeFilters } from "@/lib/filters";
+import { reporterExportHref, reporterHref, reporterPdfHref, type HrefDefaults } from "@/lib/url";
 import type { ColumnInfo, ForeignKeyInfo, ReportColumn, ReporterQuery, RowsPage } from "@/types/reporter";
 
 interface PreviewSectionProps {
@@ -31,8 +31,10 @@ interface PreviewSectionProps {
  * Sección 04 · Resultado de la consulta presentado como hoja imprimible:
  * solo los campos seleccionados (las llaves foráneas se muestran con las
  * columnas de su tabla) y los registros que cumplen los filtros.
- * "Exportar Excel" descarga todos los registros filtrados; Imprimir y
- * Exportar PDF todavía son solo visuales.
+ * "Exportar Excel" descarga todos los registros filtrados. "Exportar PDF" e
+ * "Imprimir" dejan elegir entre la página visible o todos los filtrados (con
+ * tope) y usan el mismo documento PDF, que cierra con las secciones 06 y 07:
+ * uno lo descarga y el otro lo manda al diálogo de impresión.
  */
 export function PreviewSection({
   title,
@@ -46,13 +48,31 @@ export function PreviewSection({
 }: PreviewSectionProps) {
   const from = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
   const to = Math.min(data.page * data.pageSize, data.total);
-  const catalog = buildFieldCatalog(allColumns, foreignKeys);
-  const filterText = query.filters
-    .map((f) => {
-      const field = catalog.fields.get(f.field);
-      return describeFilter(f, field?.type ?? "texto", field?.label);
-    })
-    .join(" · ");
+  const filterText = describeFilters(query.filters, allColumns, foreignKeys);
+
+  // Opciones de alcance de "Imprimir" y "Exportar PDF" (mismo PDF; para
+  // imprimir se pide en línea en vez de como descarga). La página es la
+  // que realmente se muestra (getRows la ajusta si estaba fuera de rango).
+  const shown = { ...query, page: data.page };
+  const pdfItems = (inline: boolean): ScopeMenuItem[] => [
+    {
+      label: "Página actual",
+      detail: `Registros ${formatNumber(from)}-${formatNumber(to)} de ${formatNumber(data.total)}`,
+      href: reporterPdfHref(shown, "pagina", hrefDefaults, { inline }),
+    },
+    data.total > PDF_MAX_ROWS
+      ? {
+          label: "Todos los filtrados",
+          detail: `Más de ${formatNumber(PDF_MAX_ROWS)}: afina los filtros o usa Excel`,
+          href: "",
+          disabled: true,
+        }
+      : {
+          label: "Todos los filtrados",
+          detail: `${formatNumber(data.total)} ${data.total === 1 ? "registro" : "registros"}`,
+          href: reporterPdfHref(shown, "todos", hrefDefaults, { inline }),
+        },
+  ];
 
   return (
     <SectionCard
@@ -67,9 +87,8 @@ export function PreviewSection({
           {formatNumber(data.total)} registros encontrados · {columns.length} columnas
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button>
-            <Printer className="size-4" aria-hidden /> Imprimir
-          </Button>
+          {/* Imprime el mismo PDF: la vista previa del navegador es idéntica al archivo. */}
+          <ScopeMenu kind="print" items={pdfItems(true)} disabled={data.total === 0} />
           {/* Descarga directa del route handler /reporter/export: todos los
               registros filtrados, no solo la página visible. */}
           {data.total > 0 ? (
@@ -81,9 +100,7 @@ export function PreviewSection({
               <FileSpreadsheet className="size-4" aria-hidden /> Exportar Excel
             </Button>
           )}
-          <Button variant="primary">
-            <FileText className="size-4" aria-hidden /> Exportar PDF
-          </Button>
+          <ScopeMenu kind="pdf" items={pdfItems(false)} disabled={data.total === 0} />
         </div>
       </div>
 

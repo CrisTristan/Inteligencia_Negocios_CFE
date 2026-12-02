@@ -4,7 +4,8 @@
  * base: el SQL se arma en src/lib/queries/reporter.ts.
  */
 import { formatDate } from "@/lib/format";
-import type { FilterOp, ReporterFilter } from "@/types/reporter";
+import { buildFieldCatalog } from "@/lib/reportColumns";
+import type { ColumnInfo, FilterOp, ForeignKeyInfo, ReporterFilter } from "@/types/reporter";
 
 export interface OperatorOption {
   op: FilterOp;
@@ -103,4 +104,23 @@ export function describeFilter(filter: ReporterFilter, columnType: string, field
     return `${fieldLabel} ${label} ${show(filter.value)} y ${show(filter.value2)}`;
   }
   return `${fieldLabel} ${label} ${show(filter.value)}`;
+}
+
+/**
+ * Todos los filtros de la consulta en una línea, separados por " · "
+ * ("" si no hay). Lo usan el encabezado de la sección 04, Excel y PDF.
+ */
+export function describeFilters(
+  filters: ReporterFilter[],
+  columns: ColumnInfo[],
+  foreignKeys: ForeignKeyInfo[],
+): string {
+  if (filters.length === 0) return "";
+  const catalog = buildFieldCatalog(columns, foreignKeys);
+  return filters
+    .map((f) => {
+      const field = catalog.fields.get(f.field);
+      return describeFilter(f, field?.type ?? "texto", field?.label);
+    })
+    .join(" · ");
 }

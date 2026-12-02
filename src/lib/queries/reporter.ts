@@ -171,7 +171,7 @@ export async function getForeignKeys(table: TableName): Promise<ForeignKeyInfo[]
 }
 
 /** Formato de una celda: NULL -> "—", fechas -> dd/mm/aaaa, resto -> texto. */
-function formatCell(value: unknown, type: string): string {
+export function formatCell(value: unknown, type: string): string {
   if (value === null || value === undefined) return "—";
   const text = String(value);
   return type === "fecha" ? formatDate(text) : text;
@@ -479,9 +479,9 @@ export async function getRows(
 }
 
 /**
- * Exportación a Excel · TODOS los registros que cumplen los filtros (sin
- * paginar, hasta EXPORT_MAX_ROWS), con las mismas columnas y el mismo orden
- * que la sección 04. Los valores se devuelven crudos (enteros como número,
+ * Exportación (Excel / PDF) · TODOS los registros que cumplen los filtros
+ * (sin paginar, hasta `limit`), con las mismas columnas y el mismo orden que
+ * la sección 04. Los valores se devuelven crudos (enteros como número,
  * fechas como "YYYY-MM-DD", NULL como null) para que la hoja use tipos reales.
  */
 export async function getAllRows(
@@ -489,12 +489,13 @@ export async function getAllRows(
   columns: ColumnInfo[],
   reportColumns: ReportColumn[],
   foreignKeys: ForeignKeyInfo[],
+  limit: number = EXPORT_MAX_ROWS,
 ): Promise<Record<string, unknown>[]> {
   const { selectSql, params } = buildRowsSql(q, columns, reportColumns, foreignKeys);
   return query<Record<string, unknown>>(
     `${selectSql}
       LIMIT $${params.length + 1}`,
-    [...params, EXPORT_MAX_ROWS],
+    [...params, limit],
   );
 }
 
